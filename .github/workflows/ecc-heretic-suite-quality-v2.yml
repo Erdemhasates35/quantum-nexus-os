@@ -1,0 +1,71 @@
+name: ECC Heretic Suite Quality v2
+
+on:
+  push:
+    branches:
+      - feature/ecc-heretic-suite-hardening-2026-12-07
+    paths:
+      - tools/ecc-heretic-suite-v2/ECC_HERETIC_SUITE_v2.chunk.*.b64
+      - .github/workflows/ecc-heretic-suite-quality-v2.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - tools/ecc-heretic-suite-v2/ECC_HERETIC_SUITE_v2.chunk.*.b64
+      - .github/workflows/ecc-heretic-suite-quality-v2.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch repository tree without processing legacy submodules
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          git init .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            source_ref="refs/pull/${PR_NUMBER}/merge"
+          else
+            source_ref="${GITHUB_REF}"
+          fi
+          git -c protocol.version=2 fetch --depth=1 origin "${source_ref}"
+          git checkout --detach FETCH_HEAD
+
+      - name: Reassemble and verify source archive
+        run: |
+          cd tools/ecc-heretic-suite-v2
+          : > ECC_HERETIC_SUITE_v2.zip
+          for part in $(seq -w 0 13); do
+            base64 --decode "ECC_HERETIC_SUITE_v2.chunk.${part}.b64" >> ECC_HERETIC_SUITE_v2.zip
+          done
+          printf '%s  %s\n' 'dbb8af8d67c068aba88e57149918d1440ec2c12d680b6264625c451d5ef5aaa3' 'ECC_HERETIC_SUITE_v2.zip' | sha256sum --check
+          mkdir -p ../ecc-heretic-suite
+          unzip -q ECC_HERETIC_SUITE_v2.zip -d "${RUNNER_TEMP}/ecc-heretic-source"
+          cp -R "${RUNNER_TEMP}/ecc-heretic-source/ecc-heretic-suite-v2/." ../ecc-heretic-suite/
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13"
+
+      - name: Run Python unit tests
+        working-directory: tools/ecc-heretic-suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Compile Python source
+        working-directory: tools/ecc-heretic-suite
+        run: python -m py_compile ecc_heretic_core.py telemetry.py cli.py
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Type-check TypeScript control plane
+        working-directory: tools/ecc-heretic-suite
+        run: npx --yes --package typescript@5.8.3 tsc --noEmit --strict --target ES2022 --module ES2022 --moduleResolution bundler --lib ES2022,DOM heretic_ece_unified_control_plane.ts
