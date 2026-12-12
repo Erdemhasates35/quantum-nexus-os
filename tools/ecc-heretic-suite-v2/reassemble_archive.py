@@ -86,6 +86,7 @@ def main() -> int:
     parser.add_argument("--directory", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--diagnose", action="store_true", help="Decode with canonical padding and validate ZIP CRC without enforcing manifest hash")
     args = parser.parse_args()
     if args.self_test:
         self_test()
@@ -101,6 +102,22 @@ def main() -> int:
     if [path.name for path in paths] != expected_names:
         raise ValueError("Archive chunk sequence must contain exactly 14 contiguous files")
     expected_hash = read_manifest(directory)
+    if args.diagnose:
+        normalized = []
+        for path in paths:
+            raw = b"".join(path.read_bytes().split()).rstrip(b"=")
+            raw += b"=" * (-len(raw) % 4)
+            normalized.append(base64.b64decode(raw, validate=True))
+        archive = b"".join(normalized)
+        verify_zip(archive)
+        actual = hashlib.sha256(archive).hexdigest()
+        output.parent.mkdir(parents=True, exist_ok=True)
+        if output.exists():
+            raise FileExistsError(f"Refusing to overwrite existing output: {output}")
+        output.write_bytes(archive)
+        print(f"ARCHIVE_DIAGNOSTIC: ZIP_CRC_PASS expected_sha256={expected_hash} actual_sha256={actual} bytes={len(archive)}")
+        print(f"ARCHIVE_OUTPUT: {output}")
+        return 0
     archive, recovered = recover_archive([path.read_bytes() for path in paths], expected_hash)
     actual_hash = hashlib.sha256(archive).hexdigest()
     if actual_hash != expected_hash:
