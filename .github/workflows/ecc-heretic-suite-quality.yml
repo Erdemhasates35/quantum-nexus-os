@@ -46,7 +46,7 @@ jobs:
 
       - name: Recover, checksum and extract archive without changing source chunks
         run: |
-          python tools/ecc-heretic-suite-v2/reassemble_archive.py --self-test --directory tools/ecc-heretic-suite-v2 --output "${RUNNER_TEMP}/ECC_HERETIC_SUITE_v2.zip"
+          python tools/ecc-heretic-suite-v2/reassemble_archive.py --self-test --diagnose --directory tools/ecc-heretic-suite-v2 --output "${RUNNER_TEMP}/ECC_HERETIC_SUITE_v2.zip"
           unzip -tq "${RUNNER_TEMP}/ECC_HERETIC_SUITE_v2.zip"
           mkdir -p tools/ecc-heretic-suite
           mkdir -p "${RUNNER_TEMP}/ecc-heretic-source"
