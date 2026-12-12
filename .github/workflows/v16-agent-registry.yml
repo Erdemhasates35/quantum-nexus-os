@@ -14,6 +14,7 @@ on:
   push:
     branches:
       - "nexus/v16-swarm-foundation-20261106"
+      - "restore-preserve-everything-2026-11-20"
     paths:
       - "config/agent-registry.v16.json"
       - "scripts/validate-agent-registry.mjs"
