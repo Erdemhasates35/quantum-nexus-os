@@ -73,7 +73,7 @@ def verify_zip(archive: bytes) -> None:
             raise ValueError(f"ZIP is missing required source members: {', '.join(missing)}")
 
 def self_test() -> None:
-    original = b"PK\\x03\\x04" + bytes(range(256)) * 20 + b"PK\\x05\\x06"
+    original = b"PK\x03\x04" + bytes(range(256)) * 20 + b"PK\x05\x06"
     encoded = base64.b64encode(original)
     chunks = [encoded[:400], encoded[400:800], encoded[800:]]
     damaged = chunks[1][:137] + chunks[1][138:]
