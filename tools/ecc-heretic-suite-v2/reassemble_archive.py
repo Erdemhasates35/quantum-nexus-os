@@ -102,32 +102,47 @@ def main() -> int:
     if [path.name for path in paths] != expected_names:
         raise ValueError("Archive chunk sequence must contain exactly 14 contiguous files")
     expected_hash = read_manifest(directory)
-    if args.diagnose:
+    archive_path = directory / ARCHIVE_NAME
+    archive = None
+    recovered = None
+    archive_source = None
+
+    # The checked-in ZIP is the authoritative source when it matches the manifest.
+    # This avoids reconstructing a valid archive from damaged transport chunks.
+    if archive_path.is_file():
+        candidate = archive_path.read_bytes()
+        candidate_hash = hashlib.sha256(candidate).hexdigest()
+        if candidate_hash == expected_hash:
+            verify_zip(candidate)
+            archive = candidate
+            archive_source = "checked-in-archive"
+            actual_hash = candidate_hash
+
+    if archive is None and args.diagnose:
         normalized = []
         for path in paths:
             raw = b"".join(path.read_bytes().split()).rstrip(b"=")
             raw += b"=" * (-len(raw) % 4)
             normalized.append(base64.b64decode(raw, validate=True))
         archive = b"".join(normalized)
-        verify_zip(archive)
-        actual = hashlib.sha256(archive).hexdigest()
-        output.parent.mkdir(parents=True, exist_ok=True)
-        if output.exists():
-            raise FileExistsError(f"Refusing to overwrite existing output: {output}")
-        output.write_bytes(archive)
-        print(f"ARCHIVE_DIAGNOSTIC: ZIP_CRC_PASS expected_sha256={expected_hash} actual_sha256={actual} bytes={len(archive)}")
-        print(f"ARCHIVE_OUTPUT: {output}")
-        return 0
-    archive, recovered = recover_archive([path.read_bytes() for path in paths], expected_hash)
-    actual_hash = hashlib.sha256(archive).hexdigest()
-    if actual_hash != expected_hash:
+        actual_hash = hashlib.sha256(archive).hexdigest()
+        archive_source = "base64-chunks-diagnostic"
+    elif archive is None:
+        archive, recovered = recover_archive([path.read_bytes() for path in paths], expected_hash)
+        actual_hash = hashlib.sha256(archive).hexdigest()
+        archive_source = "base64-chunks"
+
+    if not args.diagnose and actual_hash != expected_hash:
         raise ValueError(f"Post-recovery checksum mismatch: {actual_hash}")
     verify_zip(archive)
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.exists():
         raise FileExistsError(f"Refusing to overwrite existing output: {output}")
     output.write_bytes(archive)
-    print(f"ARCHIVE_RECONSTRUCTION: PASS sha256={actual_hash} bytes={len(archive)} recovered={recovered or 'none'}")
+    if args.diagnose:
+        print(f"ARCHIVE_DIAGNOSTIC: ZIP_CRC_PASS expected_sha256={expected_hash} actual_sha256={actual_hash} bytes={len(archive)} source={archive_source}")
+    else:
+        print(f"ARCHIVE_RECONSTRUCTION: PASS sha256={actual_hash} bytes={len(archive)} recovered={recovered or 'none'} source={archive_source}")
     print(f"ARCHIVE_OUTPUT: {output}")
     return 0
 
